@@ -2,12 +2,12 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <title>YT Music Crossfade</title>
+  <title>Crossfade for YouTube Music</title>
   <style>
     :root { --accent: #ff4e45; --muted: #9a9a9a; --line: #2c2c2c; }
     body { width: 300px; margin: 0; padding: 14px 16px 16px; font: 13px/1.4 system-ui, sans-serif;
            background: #181818; color: #f1f1f1; }
-    h1 { font-size: 15px; margin: 0; }
+    h1 { font-size: 14px; margin: 0; display: flex; align-items: center; gap: 6px; }
     header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
     section { border-top: 1px solid var(--line); padding: 10px 0 4px; }
     section h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
@@ -27,46 +27,46 @@
 </head>
 <body>
   <header>
-    <h1>YT Music Crossfade</h1>
-    <input type="checkbox" id="enabled" title="Ativar / desativar">
+    <h1><img src="icons/icon-32.png" alt="" width="20" height="20"> <span data-i18n="extName">Crossfade for YouTube Music</span></h1>
+    <input type="checkbox" id="enabled" title="Ativar / desativar" data-i18n-title="enabledTitle">
   </header>
 
   <div id="body">
     <section>
-      <h2>Fim da música</h2>
-      <div class="row"><span>Duração</span><span class="value"><span id="durationLabel">6</span> s</span></div>
+      <h2 data-i18n="secEnd">Fim da música</h2>
+      <div class="row"><span data-i18n="duration">Duração</span><span class="value"><span id="durationLabel">6</span> s</span></div>
       <input type="range" id="duration" min="1" max="30" step="1">
-      <label class="row">Pular silêncio no fim da música <input type="checkbox" id="trimSilence"></label>
-      <p class="hint">Começa a transição onde o som acaba, e não onde o arquivo acaba.</p>
+      <label class="row"><span data-i18n="trimSilence">Pular silêncio no fim da música</span> <input type="checkbox" id="trimSilence"></label>
+      <p class="hint" data-i18n="trimSilenceHint">Começa a transição onde o som acaba, e não onde o arquivo acaba.</p>
     </section>
 
     <section>
-      <h2>Troca manual</h2>
-      <label class="row">Crossfade ao trocar de música manualmente <input type="checkbox" id="manual"></label>
+      <h2 data-i18n="secManual">Troca manual</h2>
+      <label class="row"><span data-i18n="manual">Crossfade ao trocar de música manualmente</span> <input type="checkbox" id="manual"></label>
       <div id="manualBox">
-        <div class="row"><span>Duração</span><span class="value"><span id="manualDurationLabel">6</span> s</span></div>
+        <div class="row"><span data-i18n="duration">Duração</span><span class="value"><span id="manualDurationLabel">6</span> s</span></div>
         <input type="range" id="manualDuration" min="1" max="30" step="1">
       </div>
     </section>
 
     <section>
-      <h2>Formato da curva</h2>
+      <h2 data-i18n="secCurve">Formato da curva</h2>
       <div class="row">
-        <span>Curva</span>
+        <span data-i18n="curve">Curva</span>
         <select id="curve">
-          <option value="equal">Potência constante</option>
-          <option value="linear">Linear</option>
-          <option value="scurve">Curva S (suave)</option>
-          <option value="exp">Exponencial (dB)</option>
+          <option value="equal" data-i18n="curveEqual">Potência constante</option>
+          <option value="linear" data-i18n="curveLinear">Linear</option>
+          <option value="scurve" data-i18n="curveScurve">Curva S (suave)</option>
+          <option value="exp" data-i18n="curveExp">Exponencial (dB)</option>
         </select>
       </div>
       <svg id="preview" viewBox="0 0 200 60" preserveAspectRatio="none" aria-label="Prévia da curva"></svg>
-      <div class="legend"><span><i style="background:#9a9a9a"></i>sai</span><span><i style="background:var(--accent)"></i>entra</span></div>
+      <div class="legend"><span><i style="background:#9a9a9a"></i><span data-i18n="legendOut">sai</span></span><span><i style="background:var(--accent)"></i><span data-i18n="legendIn">entra</span></span></div>
       <p class="hint" id="curveHint"></p>
     </section>
 
     <section>
-      <label class="row">Log no console (debug) <input type="checkbox" id="debug"></label>
+      <label class="row"><span data-i18n="debug">Log no console (debug)</span> <input type="checkbox" id="debug"></label>
     </section>
   </div>
   <script src="popup.js"></script>

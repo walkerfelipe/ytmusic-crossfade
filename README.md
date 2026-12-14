@@ -1,7 +1,13 @@
-# YT Music Crossfade
+# Crossfade for YouTube Music
+
+<img src="icons/icon-128.png" width="64" align="right" alt="">
 
 Extensão do Chrome (Manifest V3) que faz **crossfade real** entre músicas no YouTube Music:
 a música que está acabando e a próxima tocam sobrepostas, **numa única aba**.
+
+*Real crossfade between songs on YouTube Music, in a single tab. UI in English and Brazilian Portuguese.*
+
+![Crossfade for YouTube Music](store/screenshot-1.png)
 
 ## Como instalar (modo desenvolvedor)
 
@@ -79,6 +85,25 @@ O `src/bridge.js` só repassa as configurações do `chrome.storage` para o `pag
 - Seletores do player (`.next-button`, `ytmusic-player-bar`, `#movie_player`) podem mudar com
   atualizações do site.
 - Durante a transição a próxima música é baixada normalmente; a sobreposição não usa banda extra.
+
+## Privacy
+
+**English:** this extension does not collect, store or transmit any personal data. It runs only on
+`music.youtube.com`, processes audio locally in the browser, and saves its settings with
+`chrome.storage.sync`. No analytics, no remote code, no network requests of its own.
+
+**Português:** a extensão não coleta, não guarda e não envia nenhum dado pessoal. Ela roda só em
+`music.youtube.com`, processa o áudio localmente no navegador e salva as configurações com
+`chrome.storage.sync`. Sem analytics, sem código remoto e sem requisições de rede próprias.
+
+## Gerar o pacote para a Chrome Web Store
+
+```
+python scripts/build_zip.py
+```
+
+Gera `dist/ytmusic-crossfade-<versão>.zip` só com os arquivos da extensão. Os textos da página da
+loja, a justificativa das permissões e as capturas de tela estão em [`store/`](store/STORE.md).
 
 ## Licença
 

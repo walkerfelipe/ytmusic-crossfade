@@ -1,11 +1,12 @@
 const DEFAULTS = { enabled: true, duration: 6, manual: true, manualDuration: 6, curve: 'equal', trimSilence: true, debug: false };
 
-const HINTS = {
-  equal: 'Volume total constante durante a transição. Recomendado para músicas diferentes entre si.',
-  linear: 'Uma sobe e a outra desce em linha reta. Dá uma leve queda de volume no meio.',
-  scurve: 'Começa e termina devagar, com a troca mais rápida no meio.',
-  exp: 'Fade em decibéis, como o ouvido percebe: a música nova só aparece de verdade no final.',
-};
+const HINT_KEYS = { equal: 'hintEqual', linear: 'hintLinear', scurve: 'hintScurve', exp: 'hintExp' };
+const t = (key, fallback = '') => (chrome.i18n && chrome.i18n.getMessage(key)) || fallback;
+
+// Textos traduzidos (_locales/*/messages.json); o HTML já traz o português como reserva.
+for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n, el.textContent);
+for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle, el.title);
+document.documentElement.lang = t('@@ui_locale', 'pt-BR').replace('_', '-');
 
 // Mesmas fórmulas do page.js (fade de entrada; a saída é o espelho).
 function shape(curve, p) {
@@ -31,7 +32,7 @@ function drawPreview(curve) {
   $('preview').innerHTML =
     `<path d="${path((p) => shape(curve, 1 - p))}" fill="none" stroke="#9a9a9a" stroke-width="2"/>` +
     `<path d="${path((p) => shape(curve, p))}" fill="none" stroke="#ff4e45" stroke-width="2"/>`;
-  $('curveHint').textContent = HINTS[curve] || '';
+  $('curveHint').textContent = t(HINT_KEYS[curve] || 'hintEqual');
 }
 
 function refreshState() {
