@@ -1,0 +1,12 @@
+# Pacotes gerados para a Chrome Web Store
+*.zip
+*.crx
+*.pem
+dist/
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/settings.local.json

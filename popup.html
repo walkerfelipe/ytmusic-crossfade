@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>YT Music Crossfade</title>
+  <style>
+    :root { --accent: #ff4e45; --muted: #9a9a9a; --line: #2c2c2c; }
+    body { width: 300px; margin: 0; padding: 14px 16px 16px; font: 13px/1.4 system-ui, sans-serif;
+           background: #181818; color: #f1f1f1; }
+    h1 { font-size: 15px; margin: 0; }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    section { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+    section h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+                 color: var(--muted); margin: 0 0 6px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; }
+    .value { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+    input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 6px; }
+    input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+    select { background: #242424; color: #f1f1f1; border: 1px solid #3a3a3a; border-radius: 6px;
+             padding: 4px 6px; font: inherit; }
+    .hint { color: var(--muted); font-size: 11px; margin: 2px 0 6px; }
+    .disabled { opacity: .45; pointer-events: none; }
+    svg { display: block; width: 100%; height: 70px; background: #202020; border-radius: 6px; margin: 6px 0 2px; }
+    .legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+    .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>YT Music Crossfade</h1>
+    <input type="checkbox" id="enabled" title="Ativar / desativar">
+  </header>
+
+  <div id="body">
+    <section>
+      <h2>Fim da música</h2>
+      <div class="row"><span>Duração</span><span class="value"><span id="durationLabel">6</span> s</span></div>
+      <input type="range" id="duration" min="1" max="30" step="1">
+      <label class="row">Pular silêncio no fim da música <input type="checkbox" id="trimSilence"></label>
+      <p class="hint">Começa a transição onde o som acaba, e não onde o arquivo acaba.</p>
+    </section>
+
+    <section>
+      <h2>Troca manual</h2>
+      <label class="row">Crossfade ao trocar de música manualmente <input type="checkbox" id="manual"></label>
+      <div id="manualBox">
+        <div class="row"><span>Duração</span><span class="value"><span id="manualDurationLabel">6</span> s</span></div>
+        <input type="range" id="manualDuration" min="1" max="30" step="1">
+      </div>
+    </section>
+
+    <section>
+      <h2>Formato da curva</h2>
+      <div class="row">
+        <span>Curva</span>
+        <select id="curve">
+          <option value="equal">Potência constante</option>
+          <option value="linear">Linear</option>
+          <option value="scurve">Curva S (suave)</option>
+          <option value="exp">Exponencial (dB)</option>
+        </select>
+      </div>
+      <svg id="preview" viewBox="0 0 200 60" preserveAspectRatio="none" aria-label="Prévia da curva"></svg>
+      <div class="legend"><span><i style="background:#9a9a9a"></i>sai</span><span><i style="background:var(--accent)"></i>entra</span></div>
+      <p class="hint" id="curveHint"></p>
+    </section>
+
+    <section>
+      <label class="row">Log no console (debug) <input type="checkbox" id="debug"></label>
+    </section>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

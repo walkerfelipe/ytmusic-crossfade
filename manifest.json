@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "YT Music Crossfade",
+  "version": "0.1.0",
+  "description": "Crossfade real entre músicas no YouTube Music, usando uma única aba.",
+  "permissions": ["storage"],
+  "action": {
+    "default_title": "YT Music Crossfade",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://music.youtube.com/*"],
+      "js": ["src/page.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://music.youtube.com/*"],
+      "js": ["src/bridge.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}
