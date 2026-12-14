@@ -211,8 +211,13 @@
       const src = c.createMediaElementSource(video);
       const gain = c.createGain();
       src.connect(gain).connect(c.destination);
-      g = { gain };
+      // "Escuta" o que o player está tocando agora, para sincronizar o áudio decodificado com ele.
+      const analyser = c.createAnalyser();
+      analyser.fftSize = 32768;
+      src.connect(analyser);
+      g = { gain, analyser };
       graphs.set(video, g);
+      video.addEventListener('volumechange', () => { if (xf && xf.armed) disarm('volume alterado'); });
       log('áudio do player conectado à Web Audio');
       return g;
     } catch (e) {
@@ -488,47 +493,233 @@
     });
   }
 
-  // Áudio da faixa antiga tocado pela Web Audio + player silenciado, até a nova começar.
-  function beginTail(v, g, buffer, offset, maxLen, info) {
+  // ---------------------------------------------------------------------------
+  // Sincronia: compara o que o player está tocando com o áudio decodificado
+  // ---------------------------------------------------------------------------
+  const HANDOFF = 0.04;   // passagem player → áudio decodificado (s); sinais idênticos, curva linear
+  const ARM_TIMEOUT = 1.5; // troca manual "armada" no clique espera até isso pela troca de faixa
+  const monoCache = new WeakMap();
+
+  function monoOf(buffer) {
+    let m = monoCache.get(buffer);
+    if (m) return m;
+    const n = buffer.length, C = buffer.numberOfChannels;
+    m = new Float32Array(n);
+    for (let c = 0; c < C; c++) {
+      const d = buffer.getChannelData(c);
+      for (let i = 0; i < n; i++) m[i] += d[i] / C; // mesmo downmix do AnalyserNode
+    }
+    monoCache.set(buffer, m);
+    return m;
+  }
+
+  // Acha, por correlação, em que ponto do buffer o player está. Retorna
+  // { pos, tA, level, corr }: no instante tA (tempo do AudioContext) o player estava em
+  // `pos` segundos do buffer, tocando com o ganho `level` em relação ao buffer.
+  function measureSync(g, buffer, estPos) {
+    const an = g.analyser;
+    const sr = ctx.sampleRate;
+    if (!an || buffer.sampleRate !== sr) return null;
+
+    const data = new Float32Array(an.fftSize);
+    let tA;
+    for (let k = 0; k < 3 && tA === undefined; k++) {
+      const t1 = ctx.currentTime;
+      an.getFloatTimeDomainData(data);
+      if (ctx.currentTime === t1) tA = t1; // leitura não atravessou um bloco de áudio
+    }
+    if (tA === undefined) return null;
+
+    const M = 4096, D = 4, R = Math.round(0.25 * sr);
+    const tpl = data.subarray(data.length - M);
+    let te = 0;
+    for (let i = 0; i < M; i++) te += tpl[i] * tpl[i];
+    if (te / M < 1e-6) return null; // trecho quase mudo: não dá para correlacionar
+
+    const mono = monoOf(buffer);
+    const e = Math.round(estPos * sr) - 1;
+    const lo = Math.max(M - 1, e - R), hi = Math.min(mono.length - 1, e + R);
+    if (hi - lo < 2 * D) return null;
+
+    // 1) busca grossa, com tudo reduzido 4x
+    const Md = M / D;
+    const td = new Float32Array(Md);
+    for (let i = 0; i < Md; i++) {
+      let s = 0;
+      for (let j = 0; j < D; j++) s += tpl[i * D + j];
+      td[i] = s / D;
+    }
+    let tde = 0;
+    for (let i = 0; i < Md; i++) tde += td[i] * td[i];
+    const base = lo - M + 1;
+    const Ld = Math.floor((hi - base + 1) / D);
+    const bd = new Float32Array(Ld);
+    for (let i = 0; i < Ld; i++) {
+      let s = 0;
+      for (let j = 0; j < D; j++) s += mono[base + i * D + j];
+      bd[i] = s / D;
+    }
+    const pre = new Float64Array(Ld + 1);
+    for (let i = 0; i < Ld; i++) pre[i + 1] = pre[i] + bd[i] * bd[i];
+    let bestJ = -1, bestC = -2;
+    for (let j = 0; j + Md <= Ld; j++) {
+      let s = 0;
+      for (let i = 0; i < Md; i++) s += td[i] * bd[j + i];
+      const be = pre[j + Md] - pre[j];
+      const c = be > 0 ? s / Math.sqrt(tde * be) : 0;
+      if (c > bestC) { bestC = c; bestJ = j; }
+    }
+    if (bestJ < 0) return null;
+
+    // 2) refinamento amostra a amostra em volta do melhor ponto
+    const kc = base + (bestJ + Md) * D - 1;
+    let bestK = -1, best = -2, bestE = 0;
+    for (let k = Math.max(lo, kc - 2 * D); k <= Math.min(hi, kc + 2 * D); k++) {
+      let s = 0, be = 0;
+      for (let i = 0; i < M; i++) {
+        const b = mono[k - M + 1 + i];
+        s += tpl[i] * b;
+        be += b * b;
+      }
+      const c = be > 0 ? s / Math.sqrt(te * be) : 0;
+      if (c > best) { best = c; bestK = k; bestE = be; }
+    }
+    if (bestK < 0 || best < 0.85) return null;
+    return { pos: (bestK + 1) / sr, tA, level: Math.min(2, Math.sqrt(te / bestE)), corr: best };
+  }
+
+  // Começa a tocar o áudio da faixa antiga pela Web Audio, sincronizado com o player.
+  // mode: 'auto'  → passagem suave player → buffer (o player ainda está tocando);
+  //       'armed' → igual, mas a troca de faixa ainda não aconteceu (clique do usuário);
+  //       'cut'   → o player está sendo cortado agora (troca manual sem aviso).
+  // stopPos: posição no buffer onde o áudio antigo acaba (ou null = len a partir do início).
+  function beginTail(v, g, buffer, endTime, mediaAt, mode, limits, info) {
+    const estPos = buffer.duration - (endTime - mediaAt);
+    const m = measureSync(g, buffer, estPos);
+    const tA = m ? m.tA : ctx.currentTime;
+    const pos = m ? m.pos : estPos;
+    const level = m ? m.level : (v.muted ? 0 : v.volume);
+
     const now = ctx.currentTime;
-    const when = now + 0.01;
-    const len = Math.min(maxLen, buffer.duration - offset);
-    const level = v.muted ? 0 : v.volume;
+    const when = now + (mode === 'cut' ? 0.005 : 0.02);
+    const offset = pos + (when - tA);
+    if (offset < 0 || offset > buffer.duration - 0.3) {
+      log('áudio decodificado não cobre a posição atual');
+      return false;
+    }
+
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     const tailGain = ctx.createGain();
-    tailGain.gain.setValueAtTime(level, now);
+    tailGain.gain.setValueAtTime(0, now);
     src.connect(tailGain).connect(ctx.destination);
-    src.start(when, offset, len);
-    setGain(g.gain.gain, 0, now, 0.01);
+    src.start(when, offset);
+
+    const xfade = mode === 'cut' ? 0.004 : HANDOFF;
+    tailGain.gain.setValueAtTime(0, when);
+    tailGain.gain.linearRampToValueAtTime(level, when + xfade);
+    const mg = g.gain.gain;
+    if (typeof mg.cancelAndHoldAtTime === 'function') mg.cancelAndHoldAtTime(now);
+    else mg.cancelScheduledValues(now);
+    mg.setValueAtTime(1, mode === 'cut' ? now : when);
+    mg.linearRampToValueAtTime(0, (mode === 'cut' ? now : when) + xfade);
+
+    let tailEnd = Infinity;
+    if (mode !== 'armed') {
+      const stopPos = limits.stopPos != null ? limits.stopPos : offset + limits.len;
+      const len = Math.max(0.05, Math.min(stopPos, buffer.duration) - offset);
+      tailEnd = when + len;
+      src.stop(tailEnd);
+    }
 
     xf = Object.assign({
       v, g, src, tailGain, level,
-      tailEnd: when + len,
+      tailEnd,
+      handoffEnd: when + xfade,
+      armed: mode === 'armed',
+      armedAt: now,
       phase: 'waiting',
       finishAt: 0,
     }, info);
     src.onended = () => { if (xf && xf.src === src && xf.phase === 'waiting') restoreMain(0.3); };
+
+    log(m ? `sincronizado com o player: ajuste de ${((pos - estPos) * 1000).toFixed(1)} ms, ` +
+            `correlação ${m.corr.toFixed(3)}, ganho ${level.toFixed(2)}`
+          : 'sincronia por correlação indisponível (trecho baixo/silencioso); usando estimativa');
+    return true;
   }
 
   function startAutoCrossfade(v, p, g, pr, key, N) {
-    const mediaAt = v.currentTime + 0.01;
-    const offset = pr.buffer.duration - (pr.endTime - mediaAt);
-    if (offset < 0 || offset > pr.buffer.duration - 0.5) {
-      warn('final decodificado não cobre o ponto atual; crossfade cancelado');
-      return;
-    }
     const repeat = repeatMode() === 'ONE';
+    const stopPos = pr.buffer.duration - (pr.endTime - pr.audioEnd);
     // xf é criado ANTES de pular, para a troca não ser confundida com uma troca manual.
-    beginTail(v, g, pr.buffer, offset, pr.audioEnd - mediaAt,
-              { p, key, repeat, oldSrc: v.src, manual: false });
+    const ok = beginTail(v, g, pr.buffer, pr.endTime, v.currentTime, 'auto', { stopPos },
+                         { p, key, repeat, oldSrc: v.src, manual: false });
     prep = null;
-    const how = goToNext(p);
-    log(`crossfade iniciado (${N.toFixed(1)}s, curva ${settings.curve}, próxima via ${how})`);
+    if (!ok) { warn('crossfade cancelado nesta faixa'); return; }
+    const mine = xf;
+    // Só troca de faixa depois que o player já foi silenciado: assim o corte não é ouvido.
+    const delay = Math.max(0, (mine.handoffEnd - ctx.currentTime) * 1000) + 30;
+    setTimeout(() => {
+      if (xf !== mine) return;
+      const how = goToNext(p);
+      log(`crossfade iniciado (${N.toFixed(1)}s, curva ${settings.curve}, próxima via ${how})`);
+    }, delay);
   }
+
+  // Troca manual "armada": no clique (pointerdown) num controle que troca de faixa, a passagem
+  // para o áudio decodificado já é feita, suave e sincronizada, antes de o player cortar.
+  const TRACK_TARGETS = [
+    '.next-button', '.previous-button',
+    'ytmusic-responsive-list-item-renderer', 'ytmusic-two-row-item-renderer',
+    'ytmusic-player-queue-item', 'ytmusic-play-button-renderer',
+  ].join(',');
+
+  function armManual() {
+    if (xf || !settings.enabled || !settings.manual || !ctx || ctx.state !== 'running') return;
+    const v = getVideo();
+    const p = getPlayer();
+    if (!v || !p || v.paused || v.seeking || isAdPlaying()) return;
+    const g = graphs.get(v);
+    const a = ahead;
+    const vid = trackInfo(p).vid;
+    if (!g || !a || !a.buffer || a.video !== v || a.vid !== vid) return;
+    if (beginTail(v, g, a.buffer, a.endTime, v.currentTime, 'armed', {},
+                  { p, key: vid, repeat: false, oldSrc: v.src, manual: true })) {
+      log('troca manual armada no clique');
+    }
+  }
+
+  function disarm(reason) {
+    if (!xf || !xf.armed) return;
+    // Volta para o player. Os dois estão sincronizados, então a volta também é inaudível
+    // (a menos que o motivo seja um salto de posição, aí é só um fade bem curto).
+    const now = ctx.currentTime;
+    xf.armed = false;
+    setGain(xf.tailGain.gain, 0, now, HANDOFF);
+    restoreMain(HANDOFF);
+    log(`troca manual desarmada (${reason})`);
+  }
+
+  window.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest(TRACK_TARGETS)) return;
+    try { armManual(); } catch (err) { warn('erro', err); }
+  }, { capture: true, passive: true });
 
   // Chamado no instante em que o player vai trocar a fonte do <video> (antes do corte).
   function onSourceChange(v, mediaAt) {
+    if (xf && xf.armed && xf.v === v) {
+      // Já estava armada no clique: a faixa antiga continua pelo buffer, só falta limitar a duração.
+      const now = ctx.currentTime;
+      xf.armed = false;
+      xf.tailEnd = now + settings.manualDuration;
+      try { xf.src.stop(xf.tailEnd); } catch (_) { /* ignora */ }
+      manualStamp = performance.now();
+      ahead = null;
+      prep = null;
+      log(`troca manual em ${mediaAt.toFixed(2)}s; crossfade iniciado (sem corte)`);
+      return;
+    }
     if (xf || !settings.enabled || !settings.manual || !ctx) return;
     if (performance.now() - manualStamp < 500) return;
     if (!last || last.video !== v || !last.playing) return;
@@ -537,15 +728,10 @@
     const a = ahead;
     if (!g || !a || !a.buffer || a.video !== v || a.vid !== last.vid) return;
 
-    const offset = a.buffer.duration - (a.endTime - mediaAt);
-    if (offset < 0 || offset > a.buffer.duration - 0.5) {
-      log('troca manual: áudio à frente não cobre a posição atual');
-      return;
-    }
-    manualStamp = performance.now();
     const p = getPlayer();
-    beginTail(v, g, a.buffer, offset, settings.manualDuration,
-              { p, key: a.vid, repeat: false, oldSrc: v.src, manual: true });
+    if (!beginTail(v, g, a.buffer, a.endTime, mediaAt, 'cut', { len: settings.manualDuration },
+                   { p, key: a.vid, repeat: false, oldSrc: v.src, manual: true })) return;
+    manualStamp = performance.now();
     ahead = null;
     prep = null;
     log(`troca manual detectada em ${mediaAt.toFixed(2)}s; crossfade iniciado`);
@@ -599,18 +785,25 @@
     const now = ctx.currentTime;
     const { v } = xf;
 
+    if (xf.armed) {
+      if (v.seeking) disarm('salto de posição');
+      else if (v.paused) disarm('pausado');
+      else if (now - xf.armedAt > ARM_TIMEOUT) disarm('nenhuma troca de faixa');
+      return;
+    }
+
     if (xf.phase === 'waiting') {
       const tr = xf.p ? trackInfo(xf.p) : { vid: '', cur: v.currentTime };
       const changed = tr.vid !== xf.key || xf.repeat || (xf.manual && v.src !== xf.oldSrc);
       const newStarted = !v.paused && !isAdPlaying() && tr.cur > 0.02 && tr.cur < 5 && changed;
-      if (newStarted) {
+      if (newStarted && now > xf.handoffEnd) {
         const R = xf.tailEnd - now; // quanto ainda resta do áudio da faixa antiga
         if (R > 0.3) {
           const at = now + 0.01;
           const len = R - 0.01;
-          xf.tailGain.gain.cancelScheduledValues(at);
+          setGain(xf.tailGain.gain, xf.level, now, 0.009);
           xf.tailGain.gain.setValueCurveAtTime(fadeCurve(xf.level, 0), at, len);
-          xf.g.gain.gain.cancelScheduledValues(at);
+          setGain(xf.g.gain.gain, 0, now, 0.009);
           xf.g.gain.gain.setValueCurveAtTime(fadeCurve(0, 1), at, len);
           xf.phase = 'fading';
           xf.finishAt = now + R + 0.1;
