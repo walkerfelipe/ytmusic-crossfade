@@ -1,8 +1,11 @@
 # Página na Chrome Web Store: textos para copiar e colar
 
 Tudo aqui é para o [Developer Dashboard](https://chrome.google.com/webstore/devconsole).
-O idioma padrão da extensão é inglês (`default_locale: en`), com tradução pt-BR.
-No painel, preencha a página em **English** e adicione **Português (Brasil)** como segundo idioma.
+O idioma padrão da extensão é inglês (`default_locale: en`). A interface, o nome e a descrição curta
+estão traduzidos para 19 idiomas: en, pt_BR, pt_PT, es, fr, de, it, nl, pl, ru, uk, tr, ja, ko,
+zh_CN, zh_TW, id, vi e hi. O Chrome escolhe sozinho pelo idioma do navegador.
+No painel, preencha a página em **English** e adicione **Português (Brasil)** como segundo idioma
+(os outros idiomas podem ficar só com a descrição em inglês; o nome e o resumo já vêm traduzidos do zip).
 
 ## Arquivos
 

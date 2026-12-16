@@ -5,7 +5,7 @@
 Extensão do Chrome (Manifest V3) que faz **crossfade real** entre músicas no YouTube Music:
 a música que está acabando e a próxima tocam sobrepostas, **numa única aba**.
 
-*Real crossfade between songs on YouTube Music, in a single tab. UI in English and Brazilian Portuguese.*
+*Real crossfade between songs on YouTube Music, in a single tab. UI in 19 languages, picked automatically from your browser language.*
 
 ![Crossfade for YouTube Music](store/screenshot-1.png)
 
@@ -104,6 +104,16 @@ python scripts/build_zip.py
 
 Gera `dist/ytmusic-crossfade-<versão>.zip` só com os arquivos da extensão. Os textos da página da
 loja, a justificativa das permissões e as capturas de tela estão em [`store/`](store/STORE.md).
+
+## Apoie o projeto / Support
+
+Se a extensão te ajudou, você pode apoiar com Bitcoin. *If you enjoy the extension, you can support it with Bitcoin.*
+
+**Bitcoin (on-chain):**
+
+```
+bc1qdtg5e37r3wyte8q0naxfn0v6sap8cnv9d8m7fh
+```
 
 ## Licença
 

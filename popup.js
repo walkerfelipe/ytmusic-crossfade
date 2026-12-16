@@ -6,6 +6,7 @@ const t = (key, fallback = '') => (chrome.i18n && chrome.i18n.getMessage(key)) |
 // Textos traduzidos (_locales/*/messages.json); o HTML já traz o português como reserva.
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n, el.textContent);
 for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle, el.title);
+for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria, el.getAttribute('aria-label')));
 document.documentElement.lang = t('@@ui_locale', 'pt-BR').replace('_', '-');
 
 // Mesmas fórmulas do page.js (fade de entrada; a saída é o espelho).

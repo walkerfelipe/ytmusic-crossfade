@@ -20,5 +20,6 @@
   "hintLinear": { "message": "Uma sobe e a outra desce em linha reta. Dá uma leve queda de volume no meio." },
   "hintScurve": { "message": "Começa e termina devagar, com a troca mais rápida no meio." },
   "hintExp": { "message": "Fade em decibéis, como o ouvido percebe: a música nova só aparece de verdade no final." },
-  "debug": { "message": "Log no console (debug)" }
+  "debug": { "message": "Log no console (debug)" },
+  "curvePreview": { "message": "Prévia da curva" }
 }

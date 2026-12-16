@@ -18,8 +18,18 @@ DIRS = {"src": "*.js", "icons": "*.png", "_locales": "*.json"}
 
 def main():
     manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
-    for path in ROOT.glob("_locales/*/messages.json"):
-        json.loads(path.read_text(encoding="utf-8"))  # falha aqui se algum JSON estiver quebrado
+    # Todas as traduções precisam ter as mesmas chaves do idioma padrão e caber
+    # nos limites da loja (nome até 75 caracteres, descrição até 132).
+    default = manifest["default_locale"]
+    ref_keys = set(json.loads((ROOT / "_locales" / default / "messages.json").read_text(encoding="utf-8")))
+    for path in sorted(ROOT.glob("_locales/*/messages.json")):
+        loc = path.parent.name
+        msgs = json.loads(path.read_text(encoding="utf-8"))  # falha aqui se algum JSON estiver quebrado
+        if set(msgs) != ref_keys:
+            raise SystemExit(f"{loc}: faltando {sorted(ref_keys - set(msgs))}, sobrando {sorted(set(msgs) - ref_keys)}")
+        for key, limit in (("extName", 75), ("extDescription", 132)):
+            if len(msgs[key]["message"]) > limit:
+                raise SystemExit(f"{loc}: {key} tem {len(msgs[key]['message'])} caracteres (máx. {limit})")
 
     paths = [ROOT / f for f in FILES]
     for d, pattern in DIRS.items():
